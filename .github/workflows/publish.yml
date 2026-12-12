@@ -1,0 +1,46 @@
+name: Publish progress boards
+
+on: workflow_dispatch
+
+permissions: {}
+
+concurrency:
+  group: progress-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Restore current generated pages
+        env:
+          PROGRESS_SITE: ${{ secrets.PROGRESS_SITE }}
+        run: |
+          python3 publish.py restore "$RUNNER_TEMP/site"
+          tar --directory="$RUNNER_TEMP/site" --format=posix -cf "$RUNNER_TEMP/artifact.tar" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: github-pages
+          path: ${{ runner.temp }}/artifact.tar
+          retention-days: 1
+
+  deploy:
+    needs: build
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
