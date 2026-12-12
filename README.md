@@ -1,17 +1,11 @@
-# Progress board demo
+# Progress boards
 
-This site hosts a fictional multi-wave build. It serves static HTML, works on a phone, and requires no account to read. The landing page lists no boards. Anyone who receives a board link can copy it.
+This static GitHub Pages host serves build-progress reports from a shared reporting skill. Each enrolled build has its own unlisted link. Anyone with a link can read it signed out on a phone or desktop. The landing page lists no boards.
 
-## Publishing
+## Publication
 
-A publisher with repository access generates the **whole current site** from its approved records and runs:
+A publisher runs its reporting skill's `publish` command with the build's approved progress record. It renders a single page, sends the generated HTML to a masked Actions input, and atomically updates the corresponding entry in `slots/`. Each entry contains an irreversible hash of the reader ID and a reference to the current output. Titles, reader IDs, task lists, private plans and evidence links stay out of public Git history.
 
-```sh
-python publish.py publish path/to/generated-site --repo OWNER/REPOSITORY
-```
+The workflow assembles the latest registered pages together, validates the static HTML, and deploys a single Pages artifact. Retired entries stay in the registry so delayed updates cannot restore their URLs. A source project may retry the current milestone. No product release is required. GitHub keeps temporary Actions artifacts for one day; anyone who has already read a page can keep a copy.
 
-The command stores the compressed, generated HTML in the Actions secret named `PROGRESS_SITE` so page contents are masked in workflow logs, then starts the Pages workflow. The stored value contains public output only. The command uses the publisher's existing GitHub CLI sign-in. It sends no project plans, source snapshots, or credentials to the site.
-
-Use one publisher for the complete collection. A later publication replaces the site. To retire a board, keep its retirement marker in the source collection, regenerate, and publish. Other active boards keep their links. To retry a failed deployment, publish the current collection again. GitHub Pages and browsers can cache previous responses.
-
-The demo accepts the renderer's unlisted landing and error pages plus a single `index.html` under each opaque board ID. Only the publisher and workflow are stored in public Git. Enrolling another project's data requires its own publishing decision.
+Publishers need write access to this repository. Only public-safe records belong here. The source project owns its task evidence, board ID and retirement decision.

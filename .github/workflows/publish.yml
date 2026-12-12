@@ -1,6 +1,10 @@
 name: Publish progress boards
 
-on: workflow_dispatch
+on:
+  push:
+    branches: [main]
+    paths: ['slots/**']
+  workflow_dispatch:
 
 permissions: {}
 
@@ -9,21 +13,62 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  registry:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      matrix: ${{ steps.registry.outputs.matrix }}
+      revision: ${{ steps.registry.outputs.revision }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           persist-credentials: false
-      - name: Restore current generated pages
-        env:
-          PROGRESS_SITE: ${{ secrets.PROGRESS_SITE }}
+      - id: registry
         run: |
-          python3 publish.py restore "$RUNNER_TEMP/site"
+          python3 pieces.py list >> "$GITHUB_OUTPUT"
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  render:
+    needs: registry
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix: ${{ fromJSON(needs.registry.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.registry.outputs.revision }}
+          persist-credentials: false
+      - name: Validate this publication
+        env:
+          PAGE_OUTPUT: ${{ secrets[matrix.asset] }}
+          SLOT: ${{ matrix.slot }}
+        run: python3 pieces.py render "$SLOT" "$RUNNER_TEMP/piece.tar"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piece-${{ matrix.slot }}
+          path: ${{ runner.temp }}/piece.tar
+          retention-days: 1
+
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: piece-*
+          path: ${{ runner.temp }}/pieces
+      - name: Assemble the complete site
+        run: |
+          mkdir "$RUNNER_TEMP/site"
+          for bundle in "$RUNNER_TEMP"/pieces/*/piece.tar; do
+            tar -xf "$bundle" -C "$RUNNER_TEMP/site"
+          done
           tar --directory="$RUNNER_TEMP/site" --format=posix -cf "$RUNNER_TEMP/artifact.tar" .
       - uses: actions/upload-artifact@v4
         with:
@@ -32,7 +77,7 @@ jobs:
           retention-days: 1
 
   deploy:
-    needs: build
+    needs: assemble
     if: github.run_attempt == 1
     runs-on: ubuntu-latest
     permissions:
