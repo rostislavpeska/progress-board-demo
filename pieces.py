@@ -19,6 +19,9 @@ def slots(directory):
         if not re.fullmatch(r"[a-f0-9]{64}", path.stem):
             raise ValueError("Invalid publication reference")
         entry = json.loads(path.read_text(encoding="utf-8"))
+        former = entry.pop("previous_asset", None)
+        if former is not None and not re.fullmatch(r"BOARD_[0-9A-F]{64}", former):
+            raise ValueError("Invalid previous board version")
         if entry == {"retired": True}:
             continue
         if set(entry) != {"asset", "measured"} or not re.fullmatch(r"BOARD_[0-9A-F]{64}", entry["asset"]):
