@@ -56,3 +56,17 @@ class ReviewTests(unittest.TestCase):
             for tag in ('<script>run()</script>', '<img src="photo">', '<button>Send</button>'):
                 with self.assertRaises(ValueError):
                     render(fake, self.html.replace('Board', tag))
+
+    def test_only_the_enrolled_board_can_link_to_its_own_review(self):
+        fake = "3" * 32
+        link = '<a href="review/">Review cube framing</a>'
+        html = self.html.replace('Board', link)
+        with self.assertRaises(ValueError):
+            render(fake, html)
+        with patch("pieces.REVIEW_SLOT", hashlib.sha256(fake.encode()).hexdigest()):
+            self.assertIn(link.encode(), render(fake, html)[fake + '/index.html'])
+            for bad in (link + link, link.replace('review/', '../other/'),
+                        link.replace('review/', 'https://example.org/'),
+                        link.replace('review/', 'review/" onclick="run()')):
+                with self.assertRaises(ValueError):
+                    render(fake, self.html.replace('Board', bad))
