@@ -13,6 +13,22 @@ from pathlib import Path
 from publish import CSP, MAX_ENCODED, MAX_HTML, StaticPage, validate
 
 
+# This one fixed review is built from checked-in assets only. It follows
+# the parent board's registration and retirement. All submitted HTML stays static.
+REVIEW_SLOT = "933c51526b6e97f376ed1e870808f67ee6fcf892c809bbed75824a27735f7f48"
+
+
+def review_page():
+    root = Path(__file__).parent / "review"
+    template = (root / "index.html").read_text(encoding="utf-8")
+    script = (root / "controls.js").read_text(encoding="utf-8")
+    digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    for name in ("small", "medium", "large"):
+        data = base64.b64encode((root / (name + ".png")).read_bytes()).decode()
+        template = template.replace("{{" + name + "}}", data)
+    return template.replace("{{digest}}", digest).replace("{{controls}}", script).encode()
+
+
 def slots(directory):
     rows = [{"slot": "root", "asset": "PROGRESS_SITE"}]
     for path in sorted(directory.glob("*.json")):
@@ -57,6 +73,11 @@ def piece(slot, encoded, out):
         for name, html in pages.items():
             contents = html.replace("<head>", "<head>" + CSP, 1).encode()
             info = tarfile.TarInfo(name)
+            info.size = len(contents)
+            archive.addfile(info, io.BytesIO(contents))
+        if slot == REVIEW_SLOT:
+            contents = review_page()
+            info = tarfile.TarInfo(identifier + "/review/index.html")
             info.size = len(contents)
             archive.addfile(info, io.BytesIO(contents))
 
