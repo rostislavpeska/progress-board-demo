@@ -5,11 +5,14 @@ const vm = require("node:vm");
 const { test } = require("node:test");
 const source = fs.readFileSync(__dirname + "/review/controls.js", "utf8");
 
-function page() {
+function page(item="F02", canDecide=true) {
   const ui = {};
   const data = {};
   const document = {
     getElementById(id) {
+      if (!canDecide && (id === "accept" || id === "refuse")) return null;
+      if (id === "review-item") return {textContent:item};
+      if (id === "scope") return {textContent:item === "F02" ? "Cube scale test v1 only · Complex scene still open" : "Image v1"};
       return ui[id] ??= {value:"", textContent:id === "accept" ? "Accept" : "Refuse",
         setAttribute(name, val) { this[name] = val; },
         removeAttribute(name) { delete this[name]; }};
@@ -77,4 +80,41 @@ test("photo stays local, supports removal and exports with the selected decision
     ui.file.onchange();
     assert.equal(ui.preview.hidden, true);
   }
+});
+
+test("each real preview identifies its own reply", async () => {
+  for (const id of ["F03", "F04"]) {
+    const {ui,data} = page(id);
+    ui.refuse.onclick();
+    await ui.copy.onclick();
+    assert.equal(data.copied, id + " · Image v1\nRefuse");
+    await ui.save.onclick();
+    const reply = JSON.parse(await data.blob.text());
+    assert.equal(reply.item, id);
+    assert.equal(data.filename, id + "-reply.json");
+  }
+});
+
+test("an evidence-free detail takes a note or picture without a verdict", async () => {
+  const {ui,data} = page("F25", false);
+  assert.ok(ui.copy.disabled && ui.share.disabled && ui.save.disabled);
+  ui.note.value = "   ";
+  ui.note.oninput();
+  assert.ok(ui.copy.disabled);
+  ui.note.value = "Please compare versions";
+  ui.note.oninput();
+  assert.equal(ui.copy.disabled, false);
+  await ui.copy.onclick();
+  assert.match(data.copied, /^F25 .*\nComment\nPlease compare versions/);
+  ui.note.value = "";
+  ui.file.files = [{type:"image/png", size:96, data:"data:image/png;base64,AA=="}];
+  ui.file.onchange();
+  assert.equal(ui.save.disabled, false);
+  await ui.save.onclick();
+  const reply = JSON.parse(await data.blob.text());
+  assert.equal(reply.item, "F25");
+  assert.equal(reply.decision, "Comment");
+  assert.ok(reply.picture);
+  ui.remove.onclick();
+  assert.ok(ui.save.disabled);
 });

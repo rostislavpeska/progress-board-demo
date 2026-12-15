@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>F02 · Camera framing at three scales</title>
+<title>{{key}} · {{title}}</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--edge:#303d4e;--soft:#aabed2;--blue:#a3d4ff;font:16px/1.5 system-ui,sans-serif;background:#0d131b;color:#eff5fc}
@@ -37,25 +37,36 @@ resize:vertical;border:1px solid #45566b;border-radius:8px;font:inherit;margin:7
 .actions{border-top:1px solid var(--edge);padding-top:16px;margin-bottom:10px}
 #status{color:var(--blue);font-size:15px;margin-top:8px;overflow-wrap:anywhere}
 button:disabled{opacity:.5;cursor:default}
+[hidden]{display:none!important}
+.examples{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:18px 0}
+.examples a,.examples strong{padding:7px 12px;border:1px solid var(--edge);background:#152231;border-radius:8px;font-size:15px}
+.examples strong{color:#0d1620;background:#aedaff}
+.lead{font-size:18px;color:#e3edf8;margin:10px 0 18px}
+.model{margin:12px 0}.model img{background:#bec7d0}
+.source{display:inline-block;background:#aedaff;color:#0c1f33;border-radius:8px;padding:10px 16px;font-weight:650}
+.evidence{margin:20px 0;border-top:1px solid var(--edge);padding-top:16px}
+.evidence h2{margin-bottom:5px;font-size:16px}.evidence p+h2{margin-top:16px}
+details{margin-top:14px}summary{cursor:pointer;color:var(--blue)}
+.index div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:4px 14px;margin-top:12px}
+.index a{padding:10px 0;border-bottom:1px solid var(--edge);color:#e3edf8}
+.index b{color:var(--blue);font-size:14px;margin-right:6px}
+.lead:empty{display:none}
+#scope{margin-top:6px}.decision label{display:block;margin-top:16px}
 @media(max-width:640px){.comparison{grid-template-columns:1fr;max-width:322px;margin:18px auto 10px}
 .choices button,.actions button{flex:1;min-width:0}main{padding-top:14px}.actions{flex-wrap:wrap}.actions button{flex-basis:auto}}
 </style></head>
 <body><main>
-<nav><a href="../">← All feedback</a><small>F02 · Scale test · v1</small></nav>
-<h1>Does the cube have enough room?</h1>
-<p>Compare the space above and below each cube. Only the model size changed. The camera adjusted automatically.</p>
-<div class="comparison">
-<figure><img alt="Small cube framed at 0.008 units" width="320" height="240" src="data:image/png;base64,{{small}}"><figcaption><strong>Small</strong>0.008 units</figcaption></figure>
-<figure><img alt="Medium cube framed at 2 units" width="320" height="240" src="data:image/png;base64,{{medium}}"><figcaption><strong>Medium</strong>2 units</figcaption></figure>
-<figure><img alt="Large cube framed at 2,000 units" width="320" height="240" src="data:image/png;base64,{{large}}"><figcaption><strong>Large</strong>2,000 units</figcaption></figure>
-</div>
-<p class="hint">All three renders match pixel for pixel. Each cube covers 47.12% of the image, with 6 pixels above and below in the original 320 × 240 frame.</p>
+<nav><a href="{{back}}">← All feedback</a><small><span id="review-item">{{key}}</span> · {{state}}</small></nav>
+{{navigation}}
+<h1>{{title}}</h1>
+<p class="lead">{{check}}</p>
+{{visual}}
+{{details}}
 <section class="decision" aria-labelledby="question">
-<h2 id="question">Is this framing right for the cube?</h2>
-<p class="hint">Your answer covers these three images only. The complex scene is still open.</p>
-<div class="choices" role="group" aria-label="Your decision">
-<button id="accept" aria-pressed="false">Accept</button><button id="refuse" aria-pressed="false">Refuse</button></div>
-<label for="note"><strong>Note</strong> <span class="hint">· optional</span></label>
+<h2 id="question">{{question}}</h2>
+<p class="hint" id="scope">{{scope}}</p>
+{{choices}}
+<label for="note"><strong>Note</strong></label>
 <textarea id="note" rows="2" maxlength="4000" placeholder="What should change?"></textarea>
 <div class="line"><div class="line">
 <input hidden type="file" id="file" accept="image/png,image/jpeg,image/webp">
@@ -65,7 +76,7 @@ button:disabled{opacity:.5;cursor:default}
 <button id="copy" disabled>Copy answer</button><button id="share" hidden disabled>Share reply</button><button id="save" disabled>Save reply</button>
 </div>
 <p class="hint">Nothing is sent automatically. Paste your answer in the build chat or attach the saved reply there. The saved file includes your picture if you added one. Closing this page clears the draft.</p>
-<p id="status" role="status" aria-live="polite">Choose Accept or Refuse to prepare a reply.</p>
-<noscript>To use the controls, open this page with JavaScript enabled. You can also reply in chat with F02 and your decision.</noscript>
+<p id="status" role="status" aria-live="polite"></p>
+<noscript>To use the controls, open this page with JavaScript enabled. You can also reply in chat with {{key}} and your feedback.</noscript>
 </section>
 </main><script>{{controls}}</script></body></html>
