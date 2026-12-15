@@ -114,13 +114,13 @@ def review_page(items, key=None):
     prefix = "" if original else "../"
     links = []
     for code, label in (("F03", "Wooden Crate"), ("F04", "Lantern"), ("F02", "Cube scales")):
-        if code in items:
+        if original and code in items:
             if code == key:
                 links.append(f'<strong aria-current="page">{label}</strong>')
             else:
                 links.append(f'<a href="{prefix}{code}/" target="_blank" rel="noopener">{label} ↗</a>')
     navigation = '<div class="examples"><small>Compare</small>' + "".join(links) + "</div>" if links else ""
-    if items:
+    if original and items:
         rows = "".join(
             f'<a href="{prefix}{code}/" target="_blank" rel="noopener"><b>{code}</b> {escape(row["title"])}</a>'
             for code, row in sorted(items.items())
@@ -139,6 +139,10 @@ def review_page(items, key=None):
         "F22": "The crate is a reference. A render alone cannot verify the stored geometry counts.",
     }
     question, scope = QUESTIONS.get(key, ("Add feedback", title + " · Comment only. This leaves the item’s status unchanged."))
+    accepted = key in QUESTIONS and entry.get("check", "").startswith("Accepted · ")
+    if accepted:
+        question = "Add a note"
+        scope = title + " · Your earlier decision is saved. Any new note is separate."
     script = (ROOT / "controls.js").read_text(encoding="utf-8")
     fields = {
         "key": key, "title": title, "state": entry.get("state", "Scale test · v1"),
@@ -147,7 +151,7 @@ def review_page(items, key=None):
         "navigation": navigation, "visual": visual(key), "details": details,
         "question": question, "scope": scope,
         "choices": """<div class="choices" role="group" aria-label="Your decision">
-<button id="accept" aria-pressed="false">Accept</button><button id="refuse" aria-pressed="false">Refuse</button></div>""" if key in QUESTIONS else "",
+<button id="accept" aria-pressed="false">Accept</button><button id="refuse" aria-pressed="false">Refuse</button></div>""" if key in QUESTIONS and not accepted else "",
         "controls": script, "digest": base64.b64encode(hashlib.sha256(script.encode()).digest()).decode(),
     }
     template = (ROOT / "index.html").read_text(encoding="utf-8")
