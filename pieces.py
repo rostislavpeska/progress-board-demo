@@ -2,6 +2,7 @@
 import base64
 import gzip
 import hashlib
+from html import escape
 import io
 import json
 import os
@@ -19,25 +20,139 @@ REVIEW_SLOT = "933c51526b6e97f376ed1e870808f67ee6fcf892c809bbed75824a27735f7f48"
 
 
 class ReviewBoard(StaticPage):
-    """Allow one same-folder review link, only on the enrolled board."""
-    linked = False
+    """Read plain text from the enrolled board. Never copy submitted markup."""
+
+    def __init__(self):
+        super().__init__()
+        self.linked = False
+        self.items = {}
+        self.row = self.field = None
 
     def handle_starttag(self, tag, attrs):
-        if tag == "a" and attrs == [("href", "review/")] and not self.linked:
-            self.linked = True
-            return
+        if tag == "a":
+            if attrs == [("href", "review/")] and not self.linked:
+                self.linked = True
+                return
+            if self.row and self.row.get("anchor"):
+                key = self.row["anchor"]
+                if (re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}", key)
+                        and key == self.row.get("key") and attrs == [("href", f"review/{key}/")] and key not in self.items
+                        and all(self.row.get(k, "").strip() for k in ("title", "check", "state", "next"))):
+                    self.items[key] = self.row.copy()
+                    return
+            raise ValueError("Invalid item review link")
         super().handle_starttag(tag, attrs)
+        values = dict(attrs)
+        if tag == "div":
+            self.row = {"anchor": values.get("id", "")}
+        if self.row:
+            if tag == "code":
+                self.field = "key"
+            elif tag == "span":
+                self.field = "state"
+            elif tag == "h3":
+                self.field = "title"
+            elif tag == "p":
+                self.field = {"result": "result", "criterion": "check"}.get(values.get("class"), "next")
+
+    def handle_data(self, data):
+        if self.row and self.field:
+            self.row[self.field] = self.row.get(self.field, "") + data
+
+    def handle_endtag(self, tag):
+        if tag in ("p", "span", "h3", "div", "code"):
+            self.field = None
+        if tag == "div" and self.row:
+            # The original pilot has a single entry link and no row anchors.
+            key = self.row.get("key", "")
+            if not self.row["anchor"] and re.fullmatch(r"F(?:0[1-9]|[12][0-9]|3[0-5])", key):
+                if key in self.items or not all(self.row.get(k) for k in ("title", "state", "next")):
+                    raise ValueError("Invalid pilot row")
+                self.items[key] = self.row
+            self.row = None
 
 
-def review_page():
-    root = Path(__file__).parent / "review"
-    template = (root / "index.html").read_text(encoding="utf-8")
-    script = (root / "controls.js").read_text(encoding="utf-8")
-    digest = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
-    for name in ("small", "medium", "large"):
-        data = base64.b64encode((root / (name + ".png")).read_bytes()).decode()
-        template = template.replace("{{" + name + "}}", data)
-    return template.replace("{{digest}}", digest).replace("{{controls}}", script).encode()
+# Only these checked-in pictures and source links are allowed on this board.
+MODELS = {
+    "F03": ("crate", "Wooden Crate", "pixelzedge", "https://sketchfab.com/3d-models/wooden-crate-game-ready-low-poly-pbr-3d-model-52db72999260498dbe0417cc933bf214"),
+    "F04": ("lantern", "Lantern", "plaggy", "https://sketchfab.com/3d-models/cc0-lantern-dde9b5da1c10447ba15a35450f66b498"),
+}
+REFERENCES = {"F22": "F03", "F06": "F04"}
+QUESTIONS = {
+    "F02": ("Is this framing right for the cube?", "Cube scale test v1 only · Complex scene still open"),
+    "F03": ("Do the bright panels still look like the original wood?",
+            "Wooden Crate · Saved image of 15 Dec 2026 only · Compare the panels with Sketchfab."),
+    "F04": ("Can you read the lantern’s dark surfaces and fine details?",
+            "Lantern · Saved image of 15 Dec 2026 only · Compare the metalwork with Sketchfab."),
+}
+ROOT = Path(__file__).parent / "review"
+
+
+def image(name):
+    return base64.b64encode((ROOT / name).read_bytes()).decode()
+
+
+def visual(key):
+    if key == "F02":
+        template = (ROOT / "scales.html").read_text(encoding="utf-8")
+        return re.sub(r"{{(small|medium|large)}}", lambda m: image(m[1] + ".png"), template)
+    model = REFERENCES.get(key, key)
+    if model not in MODELS:
+        return ""
+    filename, title, author, source = MODELS[model]
+    context = "Reference only · " if key in REFERENCES else ""
+    return f"""<a class="source" href="{source}" target="_blank" rel="noopener noreferrer">Open {title} on Sketchfab ↗</a>
+<figure class="model"><img alt="Saved render of {title}" width="1280" height="720" src="data:image/webp;base64,{image(filename + '.webp')}">
+<figcaption><strong>{context}{title} by {author}</strong>
+<span>Rendered from the original model · 15 Dec 2026 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0 ↗</a></span></figcaption></figure>"""
+
+
+def review_page(items, key=None):
+    original = key is None
+    key = key or "F02"
+    entry = {k: escape(v) for k, v in items.get(key, {}).items()}
+    prefix = "" if original else "../"
+    links = []
+    for code, label in (("F03", "Wooden Crate"), ("F04", "Lantern"), ("F02", "Cube scales")):
+        if code in items:
+            if code == key:
+                links.append(f'<strong aria-current="page">{label}</strong>')
+            else:
+                links.append(f'<a href="{prefix}{code}/" target="_blank" rel="noopener">{label} ↗</a>')
+    navigation = '<div class="examples"><small>Compare</small>' + "".join(links) + "</div>" if links else ""
+    if items:
+        rows = "".join(
+            f'<a href="{prefix}{code}/" target="_blank" rel="noopener"><b>{code}</b> {escape(row["title"])}</a>'
+            for code, row in sorted(items.items())
+        )
+        navigation += f'<details class="index"><summary>All {len(items)} items</summary><div>{rows}</div></details>'
+    details = ""
+    if entry:
+        result = f'<h2>What we found</h2><p>{entry["result"]}</p>' if entry.get("result") else ""
+        details = f'<section class="evidence">{result}<h2>Next step</h2><p>{entry["next"]}</p></section>'
+    title = entry.get("title", "Does the cube have enough room?")
+    prompts = {
+        "F02": "Compare the space above and below each cube. Only the size changed. The camera adjusted automatically.",
+        "F03": "Compare the bright panels and wood grain with the creator’s original model.",
+        "F04": "Compare the dark frame and metalwork with the creator’s original model.",
+        "F06": "The lantern is a reference. A matched pair with and without occlusion is still needed.",
+        "F22": "The crate is a reference. A render alone cannot verify the stored geometry counts.",
+    }
+    question, scope = QUESTIONS.get(key, ("Add feedback", title + " · Comment only. This leaves the item’s status unchanged."))
+    script = (ROOT / "controls.js").read_text(encoding="utf-8")
+    fields = {
+        "key": key, "title": title, "state": entry.get("state", "Scale test · v1"),
+        "check": entry.get("check", prompts.get(key, "")),
+        "back": prefix + "../" + ("#" + key if entry.get("anchor") else ""),
+        "navigation": navigation, "visual": visual(key), "details": details,
+        "question": question, "scope": scope,
+        "choices": """<div class="choices" role="group" aria-label="Your decision">
+<button id="accept" aria-pressed="false">Accept</button><button id="refuse" aria-pressed="false">Refuse</button></div>""" if key in QUESTIONS else "",
+        "controls": script, "digest": base64.b64encode(hashlib.sha256(script.encode()).digest()).decode(),
+    }
+    template = (ROOT / "index.html").read_text(encoding="utf-8")
+    # Substitute once. Placeholder-like text from an item remains literal.
+    return re.sub(r"{{(\w+)}}", lambda m: fields[m[1]], template).encode()
 
 
 def slots(directory):
@@ -87,10 +202,12 @@ def piece(slot, encoded, out):
             info.size = len(contents)
             archive.addfile(info, io.BytesIO(contents))
         if slot == REVIEW_SLOT:
-            contents = review_page()
-            info = tarfile.TarInfo(identifier + "/review/index.html")
-            info.size = len(contents)
-            archive.addfile(info, io.BytesIO(contents))
+            for key in [None, *page.items]:
+                contents = review_page(page.items, key)
+                folder = key + "/" if key else ""
+                info = tarfile.TarInfo(identifier + "/review/" + folder + "index.html")
+                info.size = len(contents)
+                archive.addfile(info, io.BytesIO(contents))
 
 
 if __name__ == "__main__":

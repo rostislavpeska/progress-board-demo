@@ -70,3 +70,87 @@ class ReviewTests(unittest.TestCase):
                         link.replace('review/', 'review/" onclick="run()')):
                 with self.assertRaises(ValueError):
                     render(fake, self.html.replace('Board', bad))
+
+    def item(self, key):
+        return (f'<div id="{key}"><code>{key}</code><span class="waiting">Waiting</span>'
+                '<h3>Colour &amp; detail</h3><p class="result">Measured</p>'
+                '<p><strong>Viewer team</strong> · Next check</p>'
+                '<p class="criterion">Keep &lt;img src=x&gt; {{controls}} as text.</p>'
+                f'<a href="review/{key}/">Details</a></div>')
+
+    def test_details_are_static_siblings_with_only_approved_assets(self):
+        fake = "4" * 32
+        keys = [f"F{i:02}" for i in range(1,36)]
+        html = self.html.replace("Board", "".join(map(self.item, keys)))
+        with self.assertRaises(ValueError):
+            render(fake, html)
+        with patch("pieces.REVIEW_SLOT", hashlib.sha256(fake.encode()).hexdigest()):
+            output = render(fake, html)
+        self.assertEqual(len(output), 37)
+        for key in keys:
+            detail = output[f"{fake}/review/{key}/index.html"]
+            self.assertIn(f'href="../../#{key}"'.encode(), detail)
+            self.assertIn(b"Colour &amp; detail", detail)
+            self.assertIn(b"Viewer team", detail)
+            self.assertIn(b"Waiting", detail)
+            self.assertIn(b"Keep &lt;img src=x&gt; {{controls}} as text.", detail)
+            self.assertIn(b"noindex,nofollow", detail)
+            self.assertEqual(b'id="accept"' in detail, key in ("F02", "F03", "F04"))
+            self.assertEqual(detail.count(b"<script>"), 1)
+            self.assertNotIn(b"<img src=x>", detail)
+            self.assertIn(b"connect-src 'none'", detail)
+            js, = re.findall(rb'<script>(.*?)</script>', detail, re.S)
+            self.assertIn(b"'sha256-" + base64.b64encode(hashlib.sha256(js).digest()) + b"'", detail)
+            self.assertNotRegex(js, rb'fetch\(|XMLHttpRequest|sendBeacon|WebSocket')
+            if key not in ("F03", "F04", "F06", "F22"):
+                self.assertNotIn(b'https:', detail)
+        self.assertIn(b'href="F03/"', output[f"{fake}/review/index.html"])
+        for key, name, model, creator, digest in [
+            ("F03", "Wooden Crate", "52db72999260498dbe0417cc933bf214", "pixelzedge",
+             "269140ff1c087d42d12c36a64a7ea668b70cfa219d031ee4a3b57466ada41fa6"),
+            ("F04", "Lantern", "dde9b5da1c10447ba15a35450f66b498", "plaggy",
+             "ca66a520974ace2cecbc5555cfaa93f3d51f2d53d3c906421f59a009a477f24c"),
+        ]:
+            detail = output[f"{fake}/review/{key}/index.html"]
+            image, = re.findall(rb'src="data:image/webp;base64,([^"]+)"', detail)
+            self.assertEqual(hashlib.sha256(base64.b64decode(image,validate=True)).hexdigest(), digest)
+            self.assertIn(name.encode(), detail)
+            self.assertIn(creator.encode(), detail)
+            source, licence = re.findall(rb'href="(https:[^"]+)"', detail)
+            self.assertTrue(source.startswith(b'https://sketchfab.com/3d-models/'))
+            self.assertTrue(source.endswith(model.encode()))
+            self.assertEqual(licence, b"https://creativecommons.org/licenses/by/4.0/")
+
+    def test_no_duplicates_mismatched_paths_or_publisher_urls(self):
+        fake = "5" * 32
+        row = self.item("F04")
+        with patch("pieces.REVIEW_SLOT", hashlib.sha256(fake.encode()).hexdigest()):
+            for bad in (row + row, row.replace("review/F04", "review/F03"),
+                        row.replace("criterion", "notes"), self.item("../outside"),
+                        self.item("x%2Fy"), self.item("a" * 49),
+                        row.replace('href=', 'onclick="run()" href=')):
+                with self.assertRaises(ValueError):
+                    render(fake, self.html.replace("Board", bad))
+
+    def test_existing_one_link_board_works_without_a_shared_tool_update(self):
+        fake = "6" * 32
+        def single_link(i):
+            row = self.item(f"F{i:02}").replace(f'<div id="F{i:02}">', '<div>')
+            link = '<a href="review/">Review all</a>' if i == 2 else ''
+            return row[:row.index('<p class="criterion">')] + link + "</div>"
+        html = self.html.replace("Board", "".join(single_link(i) for i in range(1,36)))
+        with patch("pieces.REVIEW_SLOT", hashlib.sha256(fake.encode()).hexdigest()):
+            output = render(fake, html)
+        self.assertEqual(len(output), 37)
+        index = output[f"{fake}/review/index.html"]
+        self.assertIn(b"All 35 items", index)
+        for i in range(1,36):
+            self.assertIn(f'href="F{i:02}/"'.encode(), index)
+            detail = output[f"{fake}/review/F{i:02}/index.html"]
+            self.assertIn(b"Viewer team", detail)
+            self.assertIn(b"Measured", detail)
+            self.assertIn(b'href="../../"', detail)
+            self.assertNotIn(b'{{check}}', detail)
+        self.assertIn(b'pixelzedge', output[f"{fake}/review/F03/index.html"])
+        self.assertIn(b'plaggy', output[f"{fake}/review/F04/index.html"])
+        self.assertIn(b'Next check', output[f"{fake}/review/F35/index.html"])
