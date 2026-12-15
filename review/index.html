@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{{digest}}'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F02 · Camera framing at three scales</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--edge:#303d4e;--soft:#aabed2;--blue:#a3d4ff;font:16px/1.5 system-ui,sans-serif;background:#0d131b;color:#eff5fc}
+body,h1,h2,p,figure{margin:0}main{max-width:1076px;padding:22px clamp(14px,4vw,36px) 48px;margin:auto}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
+nav,.line,figcaption,.choices,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav,figcaption,.line{justify-content:space-between}nav{font-size:14px;border-bottom:1px solid var(--edge);padding-bottom:18px}
+small,.hint,figcaption{color:var(--soft);font-size:14px}small{letter-spacing:.04em}
+h1{font-size:clamp(25px,4vw,35px);letter-spacing:-.035em;margin:24px 0 6px;line-height:1.2}
+h2{font-size:20px;letter-spacing:-.02em;line-height:1.3}
+p{color:#c7d4e3;max-width:74ch}
+.comparison{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0 10px}
+figure,.decision{background:#151f2b;border:1px solid var(--edge);border-radius:12px}
+figure{overflow:hidden}figure img{display:block;width:100%;height:auto;background:#202e40}
+figcaption{padding:10px 12px;border-top:1px solid var(--edge);gap:4px}strong{color:#f3f7fd}
+.decision{margin-top:24px;padding:clamp(15px,3vw,24px)}
+.choices,.actions{margin:16px 0;gap:10px}
+button,.pick{font:600 15px/1.4 system-ui,sans-serif;border:1px solid #485d76;color:#edf5fd;background:#213043;
+border-radius:8px;min-height:44px;padding:10px 16px;cursor:pointer}
+button:hover,.pick:hover{border-color:var(--blue)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.choices button{min-width:132px}
+#accept[aria-pressed=true]{color:#a7f3cf;background:#123d32;border-color:#76dfac}
+#refuse[aria-pressed=true]{color:#ffc7c3;background:#492531;border-color:#ffaba8}
+.choices [aria-pressed=true]::before{content:"✓  "}
+textarea{color:inherit;background:#0d1620;display:block;width:100%;padding:12px;min-height:82px;
+resize:vertical;border:1px solid #45566b;border-radius:8px;font:inherit;margin:7px 0 12px}
+#preview{max-width:124px;max-height:92px;border-radius:6px}#copy{background:#aedaff;color:#0c1f33}
+.actions{border-top:1px solid var(--edge);padding-top:16px;margin-bottom:10px}
+#status{color:var(--blue);font-size:15px;margin-top:8px;overflow-wrap:anywhere}
+button:disabled{opacity:.5;cursor:default}
+@media(max-width:640px){.comparison{grid-template-columns:1fr;max-width:322px;margin:18px auto 10px}
+.choices button,.actions button{flex:1;min-width:0}main{padding-top:14px}.actions{flex-wrap:wrap}.actions button{flex-basis:auto}}
+</style></head>
+<body><main>
+<nav><a href="../">← All feedback</a><small>F02 · Scale test · v1</small></nav>
+<h1>Does the cube have enough room?</h1>
+<p>Compare the space above and below each cube. Only the model size changed. The camera adjusted automatically.</p>
+<div class="comparison">
+<figure><img alt="Small cube framed at 0.008 units" width="320" height="240" src="data:image/png;base64,{{small}}"><figcaption><strong>Small</strong>0.008 units</figcaption></figure>
+<figure><img alt="Medium cube framed at 2 units" width="320" height="240" src="data:image/png;base64,{{medium}}"><figcaption><strong>Medium</strong>2 units</figcaption></figure>
+<figure><img alt="Large cube framed at 2,000 units" width="320" height="240" src="data:image/png;base64,{{large}}"><figcaption><strong>Large</strong>2,000 units</figcaption></figure>
+</div>
+<p class="hint">All three renders match pixel for pixel. Each cube covers 47.12% of the image, with 6 pixels above and below in the original 320 × 240 frame.</p>
+<section class="decision" aria-labelledby="question">
+<h2 id="question">Is this framing right for the cube?</h2>
+<p class="hint">Your answer covers these three images only. The complex scene is still open.</p>
+<div class="choices" role="group" aria-label="Your decision">
+<button id="accept" aria-pressed="false">Accept</button><button id="refuse" aria-pressed="false">Refuse</button></div>
+<label for="note"><strong>Note</strong> <span class="hint">· optional</span></label>
+<textarea id="note" rows="2" maxlength="4000" placeholder="What should change?"></textarea>
+<div class="line"><div class="line">
+<input hidden type="file" id="file" accept="image/png,image/jpeg,image/webp">
+<button id="pick">Add a picture</button><img hidden id="preview" alt="Your selected picture"><button id="remove" hidden>Remove</button>
+</div><span class="hint">Optional · PNG, JPEG or WebP up to 10 MB</span></div>
+<div class="actions">
+<button id="copy" disabled>Copy answer</button><button id="share" hidden disabled>Share reply</button><button id="save" disabled>Save reply</button>
+</div>
+<p class="hint">Nothing is sent automatically. Paste your answer in the build chat or attach the saved reply there. The saved file includes your picture if you added one. Closing this page clears the draft.</p>
+<p id="status" role="status" aria-live="polite">Choose Accept or Refuse to prepare a reply.</p>
+<noscript>To use the controls, open this page with JavaScript enabled. You can also reply in chat with F02 and your decision.</noscript>
+</section>
+</main><script>{{controls}}</script></body></html>
