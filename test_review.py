@@ -154,3 +154,22 @@ class ReviewTests(unittest.TestCase):
         self.assertIn(b'pixelzedge', output[f"{fake}/review/F03/index.html"])
         self.assertIn(b'plaggy', output[f"{fake}/review/F04/index.html"])
         self.assertIn(b'Next check', output[f"{fake}/review/F35/index.html"])
+
+    def test_direct_item_is_standalone_and_does_not_repeat_an_accepted_decision(self):
+        fake = "7" * 32
+        markup = self.item("F02") + self.item("F03").replace('Colour &amp; detail', 'Wooden Crate · Saved image accepted').replace('Keep &lt;', 'Accepted · Keep &lt;') + self.item("F04")
+        with patch("pieces.REVIEW_SLOT", hashlib.sha256(fake.encode()).hexdigest()):
+            output = render(fake, self.html.replace("Board", markup))
+        for code in ("F02", "F03", "F04"):
+            page = output[f"{fake}/review/{code}/index.html"]
+            self.assertNotIn(b'class="index"', page)
+            self.assertNotIn(b'class="examples"', page)
+            self.assertNotIn(b'href="../F', page)
+            self.assertIn(f'href="../../#{code}"'.encode(), page)
+            self.assertIn(b'id="note"', page)
+        saved = output[f"{fake}/review/F03/index.html"]
+        self.assertIn(b'pixelzedge', saved)
+        self.assertNotIn(b'id="accept"', saved)
+        self.assertNotIn(b'id="refuse"', saved)
+        self.assertIn(b'Add a note', saved)
+        self.assertIn(b'id="accept"', output[f"{fake}/review/F04/index.html"])
