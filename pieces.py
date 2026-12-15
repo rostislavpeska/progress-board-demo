@@ -18,6 +18,17 @@ from publish import CSP, MAX_ENCODED, MAX_HTML, StaticPage, validate
 REVIEW_SLOT = "933c51526b6e97f376ed1e870808f67ee6fcf892c809bbed75824a27735f7f48"
 
 
+class ReviewBoard(StaticPage):
+    """Allow one same-folder review link, only on the enrolled board."""
+    linked = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a" and attrs == [("href", "review/")] and not self.linked:
+            self.linked = True
+            return
+        super().handle_starttag(tag, attrs)
+
+
 def review_page():
     root = Path(__file__).parent / "review"
     template = (root / "index.html").read_text(encoding="utf-8")
@@ -63,7 +74,7 @@ def piece(slot, encoded, out):
             raise ValueError("Board does not match its registration")
         if not isinstance(html, str) or html.count("<head>") != 1:
             raise ValueError("Unexpected HTML document")
-        page = StaticPage()
+        page = ReviewBoard() if slot == REVIEW_SLOT else StaticPage()
         page.feed(html)
         page.close()
         if not page.noindex:
