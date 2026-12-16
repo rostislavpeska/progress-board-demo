@@ -87,6 +87,37 @@ QUESTIONS = {
 }
 ROOT = Path(__file__).parent / "review"
 
+# A decision belongs to a specific comparison, even when the item number was reused.
+CURRENT = {
+    "F01": "Texture Study · full cube framing",
+    "F02": "Complex scene · portrait, square and landscape only",
+    "F03": "Wooden Crate · interactive panels only",
+    "F04": "Lantern · interactive exposure only",
+    "F05": "Building · restored wall and roof colour",
+    "F06": "Crate · contact shadows",
+    "F07": "Preview · loading and recovery on three tabs",
+    "F10": "Dependencies · file table and search",
+    "F11": "Dependencies · saved versions",
+    "F12": "Download · archive and model icons",
+    "F16": "Textures · set, layer and zoom controls",
+}
+PREVIOUS = {"F02": "the cube scale test", "F03": "the saved crate picture", "F04": "the saved lantern picture"}
+OPTIONS = {"F04": ("Current", "Brighter", "Neither"), "F06": ("Current", "Extra shadows", "Neither")}
+
+
+def current(items):
+    return [code for code, row in items.items() if code in CURRENT
+            and row.get("state") == "Your decision" and row.get("anchor") == code
+            and not row.get("check", "").startswith("Accepted · ")]
+
+
+def choices(key):
+    labels = OPTIONS.get(key, ("Accept", "Refuse"))
+    return '<div class="choices" role="group" aria-label="Your decision">' + "".join(
+        f'<button id="{ident}" aria-pressed="false">{label}</button>'
+        for ident, label in zip(("accept", "refuse", "neither"), labels)
+    ) + "</div>"
+
 
 def image(name):
     return base64.b64encode((ROOT / name).read_bytes()).decode()
@@ -109,18 +140,19 @@ def visual(key):
 
 def review_page(items, key=None):
     original = key is None
-    key = key or "F02"
+    queue = current(items)
+    key = key or (queue[0] if queue else "F02")
     entry = {k: escape(v) for k, v in items.get(key, {}).items()}
     prefix = "" if original else "../"
     links = []
     for code, label in (("F03", "Wooden Crate"), ("F04", "Lantern"), ("F02", "Cube scales")):
-        if original and code in items:
+        if original and not queue and code in items:
             if code == key:
                 links.append(f'<strong aria-current="page">{label}</strong>')
             else:
                 links.append(f'<a href="{prefix}{code}/" target="_blank" rel="noopener">{label} ↗</a>')
     navigation = '<div class="examples"><small>Compare</small>' + "".join(links) + "</div>" if links else ""
-    if original and items:
+    if original and items and not queue:
         rows = "".join(
             f'<a href="{prefix}{code}/" target="_blank" rel="noopener"><b>{code}</b> {escape(row["title"])}</a>'
             for code, row in sorted(items.items())
@@ -143,15 +175,35 @@ def review_page(items, key=None):
     if accepted:
         question = "Add a note"
         scope = title + " · Your earlier decision is saved. Any new note is separate."
+    picture = visual(key)
+    controls = choices("") if key in QUESTIONS and not accepted else ""
+    if key in queue:
+        index = queue.index(key)
+        following = queue[(index + 1) % len(queue)]
+        navigation = f'<div class="step"><small>Review {index+1} of {len(queue)}</small>'
+        if len(queue) > 1:
+            navigation += f'<a href="{prefix}{following}/">Next {following} →</a>'
+        navigation += '</div>'
+        question, scope = entry["check"], CURRENT[key]
+        controls = choices(key)
+        prompts[key] = ""
+        entry["check"] = ""
+        # A manual, fixed loopback link. The hosted page cannot read or fetch local evidence.
+        picture = (f'<a class="source" href="http://127.0.0.1:11470/#{key}" target="_blank" rel="noopener noreferrer">'
+                   f'Open {key} pictures on the test PC ↗</a>'
+                   '<p class="hint">Pictures stay on the test PC. Open this link there or via remote control.</p>')
+        details = result
+        if key in PREVIOUS:
+            picture = f'<p class="prior">✓ Already accepted · {PREVIOUS[key]}</p>' + picture
+            details += f'<details><summary>Earlier accepted comparison</summary>{visual(key)}</details>'
     script = (ROOT / "controls.js").read_text(encoding="utf-8")
     fields = {
         "key": key, "title": title, "state": entry.get("state", "Scale test · v1"),
         "check": entry.get("check", prompts.get(key, "")),
         "back": prefix + "../" + ("#" + key if entry.get("anchor") else ""),
-        "navigation": navigation, "visual": visual(key), "details": details,
+        "navigation": navigation, "visual": picture, "details": details,
         "question": question, "scope": scope,
-        "choices": """<div class="choices" role="group" aria-label="Your decision">
-<button id="accept" aria-pressed="false">Accept</button><button id="refuse" aria-pressed="false">Refuse</button></div>""" if key in QUESTIONS and not accepted else "",
+        "choices": controls,
         "controls": script, "digest": base64.b64encode(hashlib.sha256(script.encode()).digest()).decode(),
     }
     template = (ROOT / "index.html").read_text(encoding="utf-8")

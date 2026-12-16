@@ -78,6 +78,32 @@ class ReviewTests(unittest.TestCase):
                 '<p class="criterion">Keep &lt;img src=x&gt; {{controls}} as text.</p>'
                 f'<a href="review/{key}/">Details</a></div>')
 
+    def test_current_questions_are_separate_from_previous_acceptance(self):
+        fake = "8" * 32
+        keys = "F05 F06 F01 F02 F03 F04 F16 F07 F10 F11 F12".split()
+        rows = [self.item(k).replace("Waiting", "Your decision").replace("Keep &lt;", "Judge &lt;") for k in keys]
+        with patch("pieces.REVIEW_SLOT", hashlib.sha256(fake.encode()).hexdigest()):
+            pages = render(fake, self.html.replace("Board", "".join(rows) + self.item("F25")))
+        for i, key in enumerate(keys):
+            page = pages[f"{fake}/review/{key}/index.html"].decode()
+            self.assertIn(f'href="http://127.0.0.1:11470/#{key}"', page)
+            self.assertIn(f'href="../{keys[(i+1) % len(keys)]}/"', page)
+            self.assertNotIn("Comment only", page)
+            self.assertNotIn("<img src=x>", page)
+            self.assertIn("connect-src 'none'", page)
+            self.assertNotIn("data:image", page.split('id="question"')[0])
+            self.assertEqual('id="neither"' in page, key in ("F04", "F06"))
+            if key not in ("F04", "F06"):
+                self.assertIn(">Accept</button>", page)
+                self.assertIn(">Refuse</button>", page)
+            if key in ("F02", "F03", "F04"):
+                self.assertIn("Already accepted", page)
+                self.assertNotIn("Cube scale test v1 only", page)
+        self.assertIn(b"Extra shadows", pages[f"{fake}/review/F06/index.html"])
+        self.assertIn(b"Brighter", pages[f"{fake}/review/F04/index.html"])
+        self.assertNotIn(b'127.0.0.1', pages[f"{fake}/review/F25/index.html"])
+        self.assertNotIn(b'id="accept"', pages[f"{fake}/review/F25/index.html"])
+
     def test_details_are_static_siblings_with_only_approved_assets(self):
         fake = "4" * 32
         keys = [f"F{i:02}" for i in range(1,36)]

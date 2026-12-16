@@ -51,6 +51,12 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--blue)}
 .index a{padding:10px 0;border-bottom:1px solid var(--edge);color:#e3edf8}
 .index b{color:var(--blue);font-size:14px;margin-right:6px}
 .lead:empty{display:none}
+.step{display:flex;justify-content:space-between;margin-top:12px}
+.source{margin:10px 0 6px}.prior{color:#a7f3cf;margin:8px 0}
+.choices button[aria-pressed=true]{color:#a7f3cf;background:#123d32;border-color:#76dfac}
+.choices button{flex-basis:auto}.choices{gap:7px}
+.context{margin-top:24px}.context h2{margin-bottom:6px;font-size:17px}
+summary{padding:7px 0}#status{min-height:22px}
 #scope{margin-top:6px}.decision label{display:block;margin-top:16px}
 @media(max-width:640px){.comparison{grid-template-columns:1fr;max-width:322px;margin:18px auto 10px}
 .choices button,.actions button{flex:1;min-width:0}main{padding-top:14px}.actions{flex-wrap:wrap}.actions button{flex-basis:auto}}
@@ -61,22 +67,24 @@ details{margin-top:14px}summary{cursor:pointer;color:var(--blue)}
 <h1>{{title}}</h1>
 <p class="lead">{{check}}</p>
 {{visual}}
-{{details}}
 <section class="decision" aria-labelledby="question">
 <h2 id="question">{{question}}</h2>
 <p class="hint" id="scope">{{scope}}</p>
 {{choices}}
+<details><summary>Add a note or picture</summary>
 <label for="note"><strong>Note</strong></label>
 <textarea id="note" rows="2" maxlength="4000" placeholder="What should change?"></textarea>
 <div class="line"><div class="line">
 <input hidden type="file" id="file" accept="image/png,image/jpeg,image/webp">
 <button id="pick">Add a picture</button><img hidden id="preview" alt="Your selected picture"><button id="remove" hidden>Remove</button>
 </div><span class="hint">Optional · PNG, JPEG or WebP up to 10 MB</span></div>
+</details>
 <div class="actions">
 <button id="copy" disabled>Copy answer</button><button id="share" hidden disabled>Share reply</button><button id="save" disabled>Save reply</button>
 </div>
-<p class="hint">Nothing is sent automatically. Paste your answer in the build chat or attach the saved reply there. The saved file includes your picture if you added one. Closing this page clears the draft.</p>
 <p id="status" role="status" aria-live="polite"></p>
+<p class="hint">Paste your answer in the build chat. To include a picture, attach the saved reply. Nothing is sent automatically. Closing the page clears your draft.</p>
 <noscript>To use the controls, open this page with JavaScript enabled. You can also reply in chat with {{key}} and your feedback.</noscript>
 </section>
+<div class="context">{{details}}</div>
 </main><script>{{controls}}</script></body></html>
