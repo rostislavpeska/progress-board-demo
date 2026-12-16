@@ -12,6 +12,7 @@ import tarfile
 from pathlib import Path
 
 from publish import CSP, MAX_ENCODED, MAX_HTML, StaticPage, validate
+import review_flow
 
 
 # This one fixed review is built from checked-in assets only. It follows
@@ -102,7 +103,8 @@ CURRENT = {
     "F16": "Textures · set, layer and zoom controls",
 }
 PREVIOUS = {"F02": "the cube scale test", "F03": "the saved crate picture", "F04": "the saved lantern picture"}
-OPTIONS = {"F04": ("Current", "Brighter", "Neither"), "F06": ("Current", "Extra shadows", "Neither")}
+OPTIONS = {"F04": ("Accept current", "Brighter", "Refuse both"),
+           "F06": ("Accept current", "Extra shadows", "Refuse both")}
 
 
 def current(items):
@@ -141,18 +143,25 @@ def visual(key):
 def review_page(items, key=None):
     original = key is None
     queue = current(items)
-    key = key or (queue[0] if queue else "F02")
+    if queue and key not in queue:
+        target = b"../" if original else b"../../"
+        return (b'<!doctype html><html lang="en"><head><meta charset="utf-8">'
+                b'<meta name="robots" content="noindex,nofollow"><meta http-equiv="refresh" content="0;url=' + target +
+                b'"><title>Feedback</title></head><body><a href="' + target + b'">All feedback</a></body></html>')
+    if key in queue:
+        return review_flow.review_detail(items, queue, key, CURRENT, PREVIOUS, MODELS, OPTIONS)
+    key = key or "F02"
     entry = {k: escape(v) for k, v in items.get(key, {}).items()}
     prefix = "" if original else "../"
     links = []
     for code, label in (("F03", "Wooden Crate"), ("F04", "Lantern"), ("F02", "Cube scales")):
-        if original and not queue and code in items:
+        if original and code in items:
             if code == key:
                 links.append(f'<strong aria-current="page">{label}</strong>')
             else:
                 links.append(f'<a href="{prefix}{code}/" target="_blank" rel="noopener">{label} ↗</a>')
     navigation = '<div class="examples"><small>Compare</small>' + "".join(links) + "</div>" if links else ""
-    if original and items and not queue:
+    if original and items:
         rows = "".join(
             f'<a href="{prefix}{code}/" target="_blank" rel="noopener"><b>{code}</b> {escape(row["title"])}</a>'
             for code, row in sorted(items.items())
@@ -171,31 +180,13 @@ def review_page(items, key=None):
         "F22": "The crate is a reference. A render alone cannot verify the stored geometry counts.",
     }
     question, scope = QUESTIONS.get(key, ("Add feedback", title + " · Comment only. This leaves the item’s status unchanged."))
-    accepted = key in QUESTIONS and entry.get("check", "").startswith("Accepted · ")
+    accepted = key in QUESTIONS and (entry.get("check", "").startswith("Accepted · ")
+                                    or entry.get("state") in {"Closed", "Accepted", "Verified"})
     if accepted:
         question = "Add a note"
         scope = title + " · Your earlier decision is saved. Any new note is separate."
     picture = visual(key)
     controls = choices("") if key in QUESTIONS and not accepted else ""
-    if key in queue:
-        index = queue.index(key)
-        following = queue[(index + 1) % len(queue)]
-        navigation = f'<div class="step"><small>Review {index+1} of {len(queue)}</small>'
-        if len(queue) > 1:
-            navigation += f'<a href="{prefix}{following}/">Next {following} →</a>'
-        navigation += '</div>'
-        question, scope = entry["check"], CURRENT[key]
-        controls = choices(key)
-        prompts[key] = ""
-        entry["check"] = ""
-        # A manual, fixed loopback link. The hosted page cannot read or fetch local evidence.
-        picture = (f'<a class="source" href="http://127.0.0.1:11470/#{key}" target="_blank" rel="noopener noreferrer">'
-                   f'Open {key} pictures on the test PC ↗</a>'
-                   '<p class="hint">Pictures stay on the test PC. Open this link there or via remote control.</p>')
-        details = result
-        if key in PREVIOUS:
-            picture = f'<p class="prior">✓ Already accepted · {PREVIOUS[key]}</p>' + picture
-            details += f'<details><summary>Earlier accepted comparison</summary>{visual(key)}</details>'
     script = (ROOT / "controls.js").read_text(encoding="utf-8")
     fields = {
         "key": key, "title": title, "state": entry.get("state", "Scale test · v1"),
@@ -253,7 +244,11 @@ def piece(slot, encoded, out):
         pages = {identifier + "/index.html": html}
     with tarfile.open(out, "w") as archive:
         for name, html in pages.items():
-            contents = html.replace("<head>", "<head>" + CSP, 1).encode()
+            if slot == REVIEW_SLOT and (queue := current(page.items)):
+                controls = review_flow.queue_data(page.items, queue, CURRENT)
+                contents = review_flow.controls(html, controls).encode()
+            else:
+                contents = html.replace("<head>", "<head>" + CSP, 1).encode()
             info = tarfile.TarInfo(name)
             info.size = len(contents)
             archive.addfile(info, io.BytesIO(contents))

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{id}} · {{title}}</title>
+</head><body class="question-page">
+<main id="question-page" data-question="{{id}}">
+<nav><a href="../../#{{id}}">← All items</a><span>Review {{number}} of {{total}}</span></nav>
+<p class="scope">{{id}} · {{scope}}</p>
+<h1 id="question">{{question}}</h1>
+{{prior}}
+<p class="steps">{{steps}}</p>
+{{pictures}}
+{{sources}}
+<section class="reply">
+  <div class="choices" role="group" aria-labelledby="question">{{choices}}</div>
+  <p id="draft-status" role="status">Opening your saved answer…</p>
+  <label for="note">Note <small>Optional</small></label>
+  <textarea id="note" rows="2" maxlength="4000" placeholder="What should change?" disabled></textarea>
+  <div class="add-image">
+    <input id="file" type="file" hidden accept="image/png,image/jpeg,image/webp">
+    <button id="pick" type="button" disabled>+ Add image</button>
+    <span id="image-hint">Choose or paste an image · up to 10 MB</span>
+    <img id="attachment" hidden alt="Attached to your answer">
+    <button id="remove" hidden type="button">Remove image</button>
+  </div>
+  <p id="file-status" role="alert"></p>
+</section>
+<nav class="continue"><a href="../../#{{id}}">Back to list</a>{{next}}</nav>
+<details class="evidence"><summary>What we checked</summary><p>{{result}}</p></details>
+<noscript>Enable JavaScript to save your answer in this browser.</noscript>
+</main></body></html>
