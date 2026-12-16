@@ -86,12 +86,19 @@ class ReviewTests(unittest.TestCase):
             pages = render(fake, self.html.replace("Board", "".join(rows) + self.item("F25")))
         for i, key in enumerate(keys):
             page = pages[f"{fake}/review/{key}/index.html"].decode()
-            self.assertIn(f'href="http://127.0.0.1:11470/#{key}"', page)
-            self.assertIn(f'href="../{keys[(i+1) % len(keys)]}/"', page)
-            self.assertNotIn("Comment only", page)
+            self.assertNotIn(f'href="http://127.0.0.1:11470/#{key}"', page)
+            self.assertIn('id="draft-status"', page)
+            self.assertIn('id="pick"', page)
+            self.assertNotIn('id="copy"', page)
+            self.assertNotIn('id="copy-all"', page)
+            self.assertNotIn('id="share"', page)
+            if i + 1 < len(keys):
+                self.assertIn(f'href="../{keys[i+1]}/"', page)
+            self.assertIn(f'href="../../#{key}"', page)
+            self.assertNotIn("Comment only", page.split("<script>")[0])
             self.assertNotIn("<img src=x>", page)
             self.assertIn("connect-src 'none'", page)
-            self.assertNotIn("data:image", page.split('id="question"')[0])
+            self.assertNotIn("Open F05 pictures on the test PC", page)
             self.assertEqual('id="neither"' in page, key in ("F04", "F06"))
             if key not in ("F04", "F06"):
                 self.assertIn(">Accept</button>", page)
@@ -99,10 +106,42 @@ class ReviewTests(unittest.TestCase):
             if key in ("F02", "F03", "F04"):
                 self.assertIn("Already accepted", page)
                 self.assertNotIn("Cube scale test v1 only", page)
+        parent = pages[f"{fake}/index.html"]
+        self.assertEqual(parent.count(b'id="copy-all"'), 1)
+        self.assertNotIn(b'id="accept"', parent)
+        self.assertIn(b"Copy all answers", parent)
+        self.assertIn(b"connect-src 'none'", parent)
+        self.assertEqual(sum(body.count(b'id="copy-all"') for body in pages.values()), 1)
+        self.assertNotIn(b'id="note"', pages[f"{fake}/review/F25/index.html"])
+        self.assertNotIn(b'id="accept"', pages[f"{fake}/review/index.html"])
+        self.assertEqual(sum(body.count(b'id="draft-status"') for body in pages.values()), len(keys))
+        self.assertIn(b'../..', pages[f"{fake}/review/F10/index.html"])
+        self.assertIn(b'Open the FBX', pages[f"{fake}/review/F10/index.html"])
+        self.assertIn(b'Open the PSD', pages[f"{fake}/review/F07/index.html"])
+        self.assertIn(b'sketchfab.com/', pages[f"{fake}/review/F03/index.html"])
         self.assertIn(b"Extra shadows", pages[f"{fake}/review/F06/index.html"])
         self.assertIn(b"Brighter", pages[f"{fake}/review/F04/index.html"])
         self.assertNotIn(b'127.0.0.1', pages[f"{fake}/review/F25/index.html"])
         self.assertNotIn(b'id="accept"', pages[f"{fake}/review/F25/index.html"])
+        for path, body in pages.items():
+            if b'<script>' in body:
+                script, = re.findall(rb'<script>(.*?)</script>', body, re.S)
+                self.assertIn(b"'sha256-" + base64.b64encode(hashlib.sha256(script).digest()) + b"'", body)
+                self.assertNotRegex(script, rb'fetch\(|XMLHttpRequest|sendBeacon|WebSocket')
+            self.assertIn(b'noindex,nofollow', body)
+
+    def test_list_actions_are_limited_to_the_registered_current_queue(self):
+        fake = "9" * 32
+        markup = self.html.replace("Board", self.item("F05").replace("Waiting", "Your decision"))
+        with self.assertRaises(ValueError):
+            render(fake, markup)
+        with patch("pieces.REVIEW_SLOT", hashlib.sha256(fake.encode()).hexdigest()):
+            for content in ('<script>alert(1)</script>', '<img src="local">', '<button>Copy</button>'):
+                with self.assertRaises(ValueError):
+                    render(fake, markup.replace("</body>", content + "</body>"))
+            closed = render(fake, markup.replace("Your decision", "Closed"))
+            self.assertNotIn(b'id="copy-all"', closed[f"{fake}/index.html"])
+            self.assertNotIn(b'id="accept"', closed[f"{fake}/review/F05/index.html"])
 
     def test_details_are_static_siblings_with_only_approved_assets(self):
         fake = "4" * 32
