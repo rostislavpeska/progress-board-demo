@@ -5,11 +5,12 @@ const vm = require("node:vm");
 const { test } = require("node:test");
 const source = fs.readFileSync(__dirname + "/review/controls.js", "utf8");
 
-function page(item="F02", canDecide=true) {
+function page(item="F02", canDecide=true, third=false) {
   const ui = {};
   const data = {};
   const document = {
     getElementById(id) {
+      if (id === "neither") return third ? ui.neither ??= {textContent:"Neither", setAttribute(k,v){ this[k]=v; }} : null;
       if (!canDecide && (id === "accept" || id === "refuse")) return null;
       if (id === "review-item") return {textContent:item};
       if (id === "scope") return {textContent:item === "F02" ? "Cube scale test v1 only · Complex scene still open" : "Image v1"};
@@ -32,6 +33,15 @@ function page(item="F02", canDecide=true) {
   vm.runInNewContext(source, {document, navigator, URL, FileReader, Blob, setTimeout(){}});
   return {ui, data, navigator};
 }
+
+test("the lighting options can be declined without accepting either", async () => {
+  const {ui,data}=page("F06",true,true);
+  ui.accept.onclick();
+  ui.neither.onclick();
+  await ui.copy.onclick();
+  assert.equal(ui.accept["aria-pressed"], "false");
+  assert.match(data.copied, /^F06 .*\nNeither$/);
+});
 
 test("decisions are exclusive and refer only to this comparison", async () => {
   const {ui, data} = page();

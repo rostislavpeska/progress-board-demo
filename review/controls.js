@@ -1,13 +1,13 @@
 "use strict";
 const byId = id => document.getElementById(id);
-const choiceButtons = [byId("accept"), byId("refuse")].filter(Boolean);
+const choiceButtons = [byId("accept"), byId("refuse"), byId("neither")].filter(Boolean);
 const note = byId("note"), input = byId("file"), preview = byId("preview");
 const copy = byId("copy"), save = byId("save"), share = byId("share");
 const say = message => { byId("status").textContent = message; };
 const item = byId("review-item").textContent;
 const scope = item + " · " + byId("scope").textContent;
-const decision = choiceButtons.length === 2;
-const filename = item === "F02" ? "F02-scale-reply.json" : item + "-reply.json";
+const decision = choiceButtons.length >= 2;
+const filename = item === "F02" && scope.includes("Cube scale test v1") ? "F02-scale-reply.json" : item + "-reply.json";
 let choice = decision ? "" : "Comment", photo = null;
 const answer = () => scope + "\n" + choice + (note.value.trim() ? "\n" + note.value.trim() : "");
 function refresh() {
@@ -20,7 +20,7 @@ function refresh() {
     say(save.disabled ? "Add a note or picture to prepare feedback." : "Your comment is on this device only.");
     return;
   }
-  say(choice ? choice + " selected. Your reply is on this device only." : "Choose Accept or Refuse to prepare a reply.");
+  say(choice ? choice + " selected. Your reply is on this device only." : "Choose an answer above.");
 }
 for (const button of choiceButtons) button.onclick = () => {
   choice = button.textContent;
