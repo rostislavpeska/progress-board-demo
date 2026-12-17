@@ -1,4 +1,4 @@
-"""Trusted UI for one enrolled review. Never copy publisher-supplied scripts or URLs."""
+"""Trusted UI for enrolled reviews. Never copy publisher-supplied scripts or URLs."""
 from base64 import b64encode
 from hashlib import sha256
 from html import escape
@@ -52,6 +52,9 @@ def controls(html, entries, detail=False):
 
 
 def source_links(key, models):
+    if key in ("tx-preview", "tx-role", "tx-path", "tx-debug"):
+        return ('<aside class="sources"><a href="http://127.0.0.1:11440/#' + key +
+                '" target="_blank" rel="noopener noreferrer">Open example on this PC ↗</a></aside>')
     links = []
     for index, label in enumerate(SOURCES.get(key, ())):
         links.append(f'<a href="http://127.0.0.1:11470/#source-{key}-{index}" target="_blank" rel="noopener noreferrer">{label} ↗</a>')

@@ -15,9 +15,15 @@ from publish import CSP, MAX_ENCODED, MAX_HTML, StaticPage, validate
 import review_flow
 
 
-# This one fixed review is built from checked-in assets only. It follows
-# the parent board's registration and retirement. All submitted HTML stays static.
+# Only these registered reviews use the fixed templates. Publisher data stays static.
 REVIEW_SLOT = "933c51526b6e97f376ed1e870808f67ee6fcf892c809bbed75824a27735f7f48"
+TEXTURE_SLOT = "ba8567cf37b25568a3a71a84c55c228c554b29a98909673067320a5590cd5c54"
+TEXTURE_SCOPES = {
+    "tx-preview": "Compare the three saved previews.",
+    "tx-role": "Textures and supporting files",
+    "tx-path": "Replacing a texture",
+    "tx-debug": "Debug",
+}
 
 
 class ReviewBoard(StaticPage):
@@ -107,8 +113,8 @@ OPTIONS = {"F04": ("Accept current", "Brighter", "Refuse both"),
            "F06": ("Accept current", "Extra shadows", "Refuse both")}
 
 
-def current(items):
-    return [code for code, row in items.items() if code in CURRENT
+def current(items, scopes=CURRENT):
+    return [code for code, row in items.items() if code in scopes
             and row.get("state") == "Your decision" and row.get("anchor") == code
             and not row.get("check", "").startswith("Accepted · ")]
 
@@ -140,14 +146,18 @@ def visual(key):
 <span>Rendered from the original model · 15 Dec 2026 · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0 ↗</a></span></figcaption></figure>"""
 
 
+def back_to_list(original):
+    target = b"../" if original else b"../../"
+    return (b'<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            b'<meta name="robots" content="noindex,nofollow"><meta http-equiv="refresh" content="0;url=' + target +
+            b'"><title>Feedback</title></head><body><a href="' + target + b'">All feedback</a></body></html>')
+
+
 def review_page(items, key=None):
     original = key is None
     queue = current(items)
     if queue and key not in queue:
-        target = b"../" if original else b"../../"
-        return (b'<!doctype html><html lang="en"><head><meta charset="utf-8">'
-                b'<meta name="robots" content="noindex,nofollow"><meta http-equiv="refresh" content="0;url=' + target +
-                b'"><title>Feedback</title></head><body><a href="' + target + b'">All feedback</a></body></html>')
+        return back_to_list(original)
     if key in queue:
         return review_flow.review_detail(items, queue, key, CURRENT, PREVIOUS, MODELS, OPTIONS)
     key = key or "F02"
@@ -236,29 +246,39 @@ def piece(slot, encoded, out):
             raise ValueError("Board does not match its registration")
         if not isinstance(html, str) or html.count("<head>") != 1:
             raise ValueError("Unexpected HTML document")
-        page = ReviewBoard() if slot == REVIEW_SLOT else StaticPage()
+        page = ReviewBoard() if slot in (REVIEW_SLOT, TEXTURE_SLOT) else StaticPage()
         page.feed(html)
         page.close()
         if not page.noindex:
             raise ValueError("Missing noindex or nofollow")
         pages = {identifier + "/index.html": html}
+    scopes = TEXTURE_SCOPES if slot == TEXTURE_SLOT else CURRENT
+    queue = current(page.items, scopes) if slot in (REVIEW_SLOT, TEXTURE_SLOT) else []
+    if slot == TEXTURE_SLOT and (page.linked or list(page.items) != queue):
+        raise ValueError("Only active texture review links are allowed")
     with tarfile.open(out, "w") as archive:
         for name, html in pages.items():
-            if slot == REVIEW_SLOT and (queue := current(page.items)):
-                controls = review_flow.queue_data(page.items, queue, CURRENT)
+            if queue:
+                controls = review_flow.queue_data(page.items, queue, scopes)
                 contents = review_flow.controls(html, controls).encode()
             else:
                 contents = html.replace("<head>", "<head>" + CSP, 1).encode()
             info = tarfile.TarInfo(name)
             info.size = len(contents)
             archive.addfile(info, io.BytesIO(contents))
-        if slot == REVIEW_SLOT:
-            for key in [None, *page.items]:
+        if slot not in (REVIEW_SLOT, TEXTURE_SLOT):
+            return
+        for key in [None, *page.items]:
+            if slot == REVIEW_SLOT:
                 contents = review_page(page.items, key)
-                folder = key + "/" if key else ""
-                info = tarfile.TarInfo(identifier + "/review/" + folder + "index.html")
-                info.size = len(contents)
-                archive.addfile(info, io.BytesIO(contents))
+            elif key is None:
+                contents = back_to_list(True)
+            else:
+                contents = review_flow.review_detail(page.items, queue, key, scopes, {}, {}, {})
+            folder = key + "/" if key else ""
+            info = tarfile.TarInfo(identifier + "/review/" + folder + "index.html")
+            info.size = len(contents)
+            archive.addfile(info, io.BytesIO(contents))
 
 
 if __name__ == "__main__":

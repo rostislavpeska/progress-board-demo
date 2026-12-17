@@ -26,6 +26,31 @@ def render(identifier, markup):
 class ReviewTests(unittest.TestCase):
     html = '<html><head><meta name="robots" content="noindex,nofollow"></head><body>Board</body></html>'
 
+    def test_texture_review_has_separate_links_and_reuses_question_controls(self):
+        fake = "d" * 32
+        ids = ["tx-preview", "tx-role", "tx-path", "tx-debug"]
+        rows = "".join(self.item(k).replace("Waiting", "Your decision") for k in ids)
+        markup = self.html.replace("Board", rows)
+        with self.assertRaises(ValueError):
+            render(fake, markup)
+        with patch("pieces.TEXTURE_SLOT", hashlib.sha256(fake.encode()).hexdigest()):
+            output = render(fake, markup)
+            self.assertEqual(len(output), 6)
+            self.assertIn(b'id="copy-all"', output[f"{fake}/index.html"])
+            self.assertIn(b'url=../', output[f"{fake}/review/index.html"])
+            self.assertNotIn(b'<script>', output[f"{fake}/review/index.html"])
+            for key in ids:
+                detail = output[f"{fake}/review/{key}/index.html"]
+                self.assertIn(f'href="http://127.0.0.1:11440/#{key}"'.encode(), detail)
+                for marker in (b'id="pick"', b'id="accept"', b'id="refuse"', b'noindex,nofollow', b"connect-src 'none'"):
+                    self.assertIn(marker, detail)
+                self.assertNotIn(b'11470', detail)
+            for bad in (markup.replace("tx-path", "F16"), markup.replace("tx-path", "other"),
+                        markup.replace("review/tx-path/", "https://example.org/"),
+                        markup.replace("Your decision", "Waiting")):
+                with self.assertRaises(ValueError):
+                    render(fake, bad)
+
     def test_only_the_registered_parent_gets_the_fixed_review(self):
         fake = "1" * 32
         normal = render(fake, self.html)
